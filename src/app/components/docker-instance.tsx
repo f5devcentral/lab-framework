@@ -5,7 +5,9 @@ import { useInstancesContext } from "@/app/contexts/instances";
 import { getContainerLogs, getContainerPorts } from "@/app/lib/docker-lib";
 import { syncDockerInstances } from "@/app/lib/docker-instance-sync";
 import { DockerShellTerminal } from "@/app/components/docker-shell-terminal";
+import { useMissingVariables } from "@/app/lib/use-missing-variables";
 import { checkAPI } from "@/lib/check-api";
+import { formatMissingVariablesMessage, getRequiredEnvVariableNames } from "@/lib/required-variables";
 import {
   DockerAttribute,
   DockerPortMapping,
@@ -76,6 +78,15 @@ export function DockerInstance({
     [port, ports]
   );
 
+  const requiredVariableNames = useMemo(() => getRequiredEnvVariableNames(env), [env]);
+  const {
+    missing: missingVariables,
+    checkFailed: variableCheckFailed,
+    recheck: recheckVariables,
+  } = useMissingVariables(requiredVariableNames);
+
+  // Missing-variable errors stay hidden until the user clicks Run.
+  const [hasAttemptedRun, setHasAttemptedRun] = useState(false);
   const [state, setState] = useState<InstanceState>(initialState);
   const [isExpanded, setIsExpanded] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
@@ -161,10 +172,13 @@ export function DockerInstance({
     };
   }, [dockerInstance?.status, name, upsertDockerInstance]);
 
-  const canCreate =
+  const isNotStarted =
     effectiveState !== InstanceState.Creating &&
     effectiveState !== InstanceState.Running &&
     effectiveState !== InstanceState.Removing;
+  const showMissingVariables = hasAttemptedRun && isNotStarted && missingVariables.length > 0;
+  const showVariableCheckFailed = hasAttemptedRun && isNotStarted && variableCheckFailed;
+  const canCreate = isNotStarted && !showMissingVariables;
 
   const canStop = effectiveState === InstanceState.Running;
   const isExistingNonRunningState =
@@ -228,6 +242,14 @@ export function DockerInstance({
   }, [isUnexpectedNonRunningState, name]);
 
   const handleCreate = async () => {
+    if (requiredVariableNames.length > 0) {
+      setHasAttemptedRun(true);
+      const missingNow = await recheckVariables();
+      if (missingNow && missingNow.length > 0) {
+        return;
+      }
+    }
+
     setState(InstanceState.Creating);
     setPendingActionLabel("Starting container...");
     setAwaitingStart(true);
@@ -427,6 +449,22 @@ export function DockerInstance({
             <pre className="max-h-32 overflow-auto whitespace-pre-wrap text-xs text-red-900">
               <code>{visibleLastLogSummary}</code>
             </pre>
+          </div>
+        )}
+
+        {showMissingVariables && (
+          <div
+            role="alert"
+            data-testid="docker-missing-variables"
+            className="mb-3 rounded border border-red-200 bg-red-50 p-2 text-sm text-red-700"
+          >
+            {formatMissingVariablesMessage(missingVariables)}
+          </div>
+        )}
+
+        {showVariableCheckFailed && (
+          <div className="mb-3 text-xs text-amber-700">
+            Unable to verify required variables. The container may fail to start.
           </div>
         )}
 

@@ -39,11 +39,16 @@
 	// Uncomment the next line if you want to keep your containers running after VS Code shuts down.
 	// "shutdownAction": "none",
 	// Uncomment the next line to run commands after the container is created.
-	"postCreateCommand": "chmod +x ./.devcontainer/postCreateCommand.sh && ./.devcontainer/postCreateCommand.sh",
+	// Runs in parallel: register service mocks, and install/configure Claude Code.
+	"postCreateCommand": {
+		"mocks": "chmod +x ./.devcontainer/postCreateCommand.sh && ./.devcontainer/postCreateCommand.sh",
+		"claude": "npm install -g @anthropic-ai/claude-code && bash .devcontainer/claude-setup.sh"
+	},
 	// Configure tool-specific properties.
 	"customizations": {
 		"vscode": {
 			"extensions": [
+				"anthropic.claude-code",
 				"streetsidesoftware.code-spell-checker",
 				"dbaeumer.vscode-eslint",
 				"esbenp.prettier-vscode",
@@ -62,5 +67,25 @@
 	},
 	// Uncomment to connect as an existing user other than the container default. More info: https://aka.ms/dev-containers-non-root.
 	// "remoteUser": "devcontainer"
-	"updateContentCommand": "npm install"
+	"updateContentCommand": "npm install",
+	  // Docker won't bind-mount a missing folder, so create the host's ~/.claude
+  // before the container starts. Runs on the host: macOS/Linux/WSL use the
+  // `mkdir -p` branch; Windows (cmd.exe) can't redirect to /dev/null, skips it,
+  // and falls through to the cmd-style mkdir. `cd .` keeps the exit code 0
+  // when the folder already exists. HOME/USERPROFILE: only one is set per OS.
+  "initializeCommand": "mkdir -p \"${localEnv:HOME}${localEnv:USERPROFILE}/.claude\" 2>/dev/null || mkdir \"${localEnv:HOME}${localEnv:USERPROFILE}\\.claude\" 2>nul || cd .",
+  "mounts": [
+    "source=stacklab-claude-config-${devcontainerId},target=/home/node/.claude,type=volume",
+    "source=${localEnv:HOME}${localEnv:USERPROFILE}/.claude,target=/tmp/host-claude,type=bind,readonly"
+  ],
+  "containerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/node/.claude",
+    "HOST_WORKSPACE": "${localWorkspaceFolder}"
+  },
+  "remoteUser": "node",
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "8gb",
+    "storage": "32gb"
+  }
 }

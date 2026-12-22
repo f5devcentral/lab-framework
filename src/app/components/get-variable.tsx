@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { LOCAL_VARIABLES_STORAGE_KEY } from "@/lib/variables";
 import { resolveClientVariable } from "@/app/lib/client-variable-resolver";
+import { hasVariableValue } from "@/lib/required-variables";
 
 const STORAGE_KEY = LOCAL_VARIABLES_STORAGE_KEY;
 
@@ -21,6 +22,9 @@ type GetVariableProps = {
   loadingText?: string;
   errorText?: string;
   emptyNameText?: string;
+  /** When true, an error is shown instead of the fallback if the variable has no value. */
+  required?: boolean | string;
+  missingText?: string;
 };
 
 export function GetVariable({
@@ -29,7 +33,11 @@ export function GetVariable({
   loadingText = "loading...",
   errorText = "Error retrieving variable",
   emptyNameText = "Variable name empty",
+  required = false,
+  missingText,
 }: GetVariableProps) {
+  // MDX authors may write required="true"; treat any value other than false/"false" as on.
+  const isRequired = required === true || (typeof required === "string" && required !== "false");
   const [value, setValue] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
@@ -106,6 +114,14 @@ export function GetVariable({
 
   if (hasError) {
     return <span>{errorText}</span>;
+  }
+
+  if (isRequired && !hasVariableValue(value)) {
+    return (
+      <span role="alert" className="rounded bg-red-50 px-1 text-red-600">
+        {missingText ?? `Missing required variable: ${name.trim()}`}
+      </span>
+    );
   }
 
   if (value === null || value === undefined) {

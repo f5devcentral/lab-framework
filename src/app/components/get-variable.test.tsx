@@ -95,4 +95,38 @@ describe("GetVariable component", () => {
 
     expect(await screen.findByText("updated-upper")).toBeInTheDocument();
   });
+
+  it("shows an error when a required variable has no value", async () => {
+    (resolveClientVariable as jest.Mock).mockResolvedValue(null);
+
+    render(<GetVariable name="LabID" required fallback="n/a" />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Missing required variable: LabID");
+    expect(screen.queryByText("n/a")).not.toBeInTheDocument();
+  });
+
+  it("treats blank strings as missing for required variables", async () => {
+    (resolveClientVariable as jest.Mock).mockResolvedValue("   ");
+
+    render(<GetVariable name="LabID" required="true" missingText="Set LabID first" />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Set LabID first");
+  });
+
+  it("renders the value when a required variable exists", async () => {
+    (resolveClientVariable as jest.Mock).mockResolvedValue("lab-123");
+
+    render(<GetVariable name="LabID" required />);
+
+    expect(await screen.findByText("lab-123")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("uses the fallback when required is \"false\"", async () => {
+    (resolveClientVariable as jest.Mock).mockResolvedValue(null);
+
+    render(<GetVariable name="LabID" required="false" fallback="n/a" />);
+
+    expect(await screen.findByText("n/a")).toBeInTheDocument();
+  });
 });

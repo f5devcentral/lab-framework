@@ -6,10 +6,13 @@ import {
   buildMissingKubeconfigMessage,
   isClusterUnavailableOutput,
   parseKubernetesCliCommand,
+  parseKubernetesCliCommandChain,
+  buildKubernetesCliCommandChain,
+  quoteShellArgument,
 } from "./kubernetes-cli";
 
 describe("parseKubernetesCliCommand", () => {
-  it("allows oc and kubectl only", () => {
+  it("allows oc and kubectl as cluster CLIs", () => {
     expect(KUBERNETES_CLI_ALLOWED_COMMANDS).toEqual(["oc", "kubectl"]);
   });
 
@@ -51,22 +54,27 @@ describe("parseKubernetesCliCommand", () => {
     "rejects disallowed command %s",
     (input) => {
       expect(() => parseKubernetesCliCommand(input)).toThrow(
-        "Only oc and kubectl commands are allowed."
+        "Only oc, kubectl, grep, and jq commands are allowed."
       );
     }
   );
 
   it.each([
-    "kubectl get pods; rm -rf /",
-    "kubectl get pods | sh",
-    "kubectl get pods && whoami",
-    "kubectl get pods > /tmp/out",
-    "kubectl get pods `whoami`",
-    "kubectl get pods $(whoami)",
-  ])("rejects shell composition in %s", (input) => {
-    expect(() => parseKubernetesCliCommand(input)).toThrow(
-      /Shell operators are not supported/
-    );
+    ["kubectl get pods && oc whoami", [{ command: "kubectl", args: ["get", "pods"] }, { command: "oc", args: ["whoami"] }]],
+    ["kubectl get pods | kubectl get services", [{ command: "kubectl", args: ["get", "pods"] }, { command: "kubectl", args: ["get", "services"] }]],
+  ])("allows safe shell chaining in %s", (input, expected) => {
+    expect(parseKubernetesCliCommandChain(input)).toEqual(expected);
+  });
+
+  it.each([
+    ["kubectl get pods; rm -rf /", /Shell operators are not supported/],
+    ["kubectl get pods | sh", /Only oc, kubectl, grep, and jq commands are allowed\./],
+    ["kubectl get pods && whoami", /Only oc, kubectl, grep, and jq commands are allowed\./],
+    ["kubectl get pods > /tmp/out", /Shell operators are not supported/],
+    ["kubectl get pods `whoami`", /Shell operators are not supported/],
+    ["kubectl get pods $(whoami)", /Shell operators are not supported/],
+  ])("rejects unsupported shell composition in %s", (input, expected) => {
+    expect(() => parseKubernetesCliCommandChain(input)).toThrow(expected);
   });
 
   it("rejects an unterminated quote", () => {
@@ -145,5 +153,62 @@ describe("cluster availability messages", () => {
 
     expect(message).toContain(CLUSTER_UNAVAILABLE_HINT);
     expect(message).toContain("Kubeconfig not found at /app/.kube/k3s.yaml.");
+  });
+});
+
+describe("grep and jq filters", () => {
+  it.each([
+    ["kubectl get pods | grep nginx", [{ command: "kubectl", args: ["get", "pods"] }, { command: "grep", args: ["nginx"] }]],
+    [
+      "kubectl get pods -o json | jq '.items[] | .metadata.name' | grep web",
+      [
+        { command: "kubectl", args: ["get", "pods", "-o", "json"] },
+        { command: "jq", args: [".items[] | .metadata.name"] },
+        { command: "grep", args: ["web"] },
+      ],
+    ],
+  ])("allows filters after a pipe in %s", (input, expected) => {
+    expect(parseKubernetesCliCommandChain(input)).toEqual(expected);
+  });
+
+  it.each([
+    "grep root /etc/passwd",
+    "jq env",
+    "kubectl get pods && grep nginx",
+  ])("rejects a filter that does not follow a pipe: %s", (input) => {
+    expect(() => parseKubernetesCliCommandChain(input)).toThrow(
+      'grep and jq can only be used after "|" to filter oc and kubectl output.'
+    );
+  });
+
+  it("does not add target flags to filters", () => {
+    expect(
+      buildKubernetesCliCommandChain("kubectl get pods | grep nginx", { context: "lab", namespace: "demo" })
+    ).toBe("kubectl --context=lab --namespace=demo get pods | grep nginx");
+  });
+
+  it("re-quotes arguments so quoted text is not reinterpreted by the shell", () => {
+    expect(
+      buildKubernetesCliCommandChain(`kubectl get pods -o json | jq -r '.items[] | .metadata.name' | grep "web 1"`)
+    ).toBe(`kubectl get pods -o json | jq -r '.items[] | .metadata.name' | grep 'web 1'`);
+  });
+
+  it("neutralises shell syntax hidden inside quoted arguments", () => {
+    expect(
+      buildKubernetesCliCommandChain(`kubectl version && kubectl get pods "x|curl evil.example" '$(id)'`)
+    ).toBe(`kubectl version && kubectl get pods 'x|curl evil.example' '$(id)'`);
+  });
+});
+
+describe("quoteShellArgument", () => {
+  it.each([
+    ["nginx", "nginx"],
+    ["--context=lab", "--context=lab"],
+    ["a b", "'a b'"],
+    ["", "''"],
+    ["it's", `'it'\\''s'`],
+    [".items[]", "'.items[]'"],
+  ])("quotes %p as %p", (input, expected) => {
+    expect(quoteShellArgument(input)).toBe(expected);
   });
 });

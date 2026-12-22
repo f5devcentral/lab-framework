@@ -6,6 +6,7 @@ import { syncDockerInstances } from "@/app/lib/docker-instance-sync";
 import { checkAPI } from "@/lib/check-api";
 import { getComponentName } from "@/lib/variables";
 import { useInstancesContext } from "@/app/contexts/instances";
+import { findMissingClientVariables } from "@/app/lib/client-variable-resolver";
 import { InstanceState, InstanceType } from "@/lib/types";
 
 jest.mock("@/app/lib/docker-lib", () => ({
@@ -31,6 +32,10 @@ jest.mock("@/lib/variables", () => ({
   getComponentName: jest.fn().mockResolvedValue("testing-test-docker"),
   getVariable: jest.fn().mockResolvedValue(null),
   setClientVariable: jest.fn(),
+}));
+
+jest.mock("@/app/lib/client-variable-resolver", () => ({
+  findMissingClientVariables: jest.fn().mockResolvedValue([]),
 }));
 
 const mockAddInstance = jest.fn();
@@ -70,6 +75,7 @@ describe("DockerInstance Component", () => {
     (getComponentName as jest.Mock).mockResolvedValue("testing-test-docker");
     (checkAPI as jest.Mock).mockResolvedValue(true);
     (syncDockerInstances as jest.Mock).mockResolvedValue([]);
+    (findMissingClientVariables as jest.Mock).mockResolvedValue([]);
     mockUpsertDockerInstance.mockImplementation(() => undefined);
     (useInstancesContext as jest.Mock).mockReturnValue({
       ...providerProps,
@@ -789,5 +795,103 @@ describe("DockerInstance Component", () => {
     });
 
     expect(screen.getByText("Error: Docker registry authentication is required")).toBeInTheDocument();
+  });
+
+  describe("required variables", () => {
+    const secretEnv = [
+      { name: "NGINX_AGENT_SERVER_TOKEN", isVariable: true, isSecret: true },
+      { name: "NGINX_AGENT_LABELS", value: "group=${PETNAME}", resolveTemplates: true, required: true },
+      { name: "OPTIONAL_VAR", isVariable: true },
+    ];
+
+    const clickRun = async () => {
+      await act(async () => {
+        fireEvent.click(screen.getByText("Run"));
+      });
+    };
+
+    it("hides the missing-variable error and keeps Run enabled until Run is clicked", async () => {
+      (findMissingClientVariables as jest.Mock).mockResolvedValue(["NGINX_AGENT_SERVER_TOKEN", "PETNAME"]);
+
+      render(<DockerInstance name="Test Docker" image="test-image" env={secretEnv} />);
+      await waitFor(() =>
+        expect(findMissingClientVariables).toHaveBeenCalledWith(["NGINX_AGENT_SERVER_TOKEN", "PETNAME"])
+      );
+      await flushStatusUpdate();
+
+      expect(screen.queryByTestId("docker-missing-variables")).not.toBeInTheDocument();
+      expect(screen.getByText("Run")).not.toBeDisabled();
+    });
+
+    it("shows the error, disables Run and does not create when Run is clicked with missing variables", async () => {
+      (findMissingClientVariables as jest.Mock).mockResolvedValue(["NGINX_AGENT_SERVER_TOKEN", "PETNAME"]);
+
+      render(<DockerInstance name="Test Docker" image="test-image" env={secretEnv} />);
+      await waitFor(() => expect(findMissingClientVariables).toHaveBeenCalled());
+      await clickRun();
+
+      expect(await screen.findByTestId("docker-missing-variables")).toHaveTextContent(
+        "Missing required variables: NGINX_AGENT_SERVER_TOKEN, PETNAME."
+      );
+      expect(screen.getByText("Run")).toBeDisabled();
+      expect(mockAddInstance).not.toHaveBeenCalled();
+    });
+
+    it("does not check variables when none are required", async () => {
+      render(
+        <DockerInstance name="Test Docker" image="test-image" env={[{ name: "OPTIONAL_VAR", isVariable: true }]} />
+      );
+      await flushStatusUpdate();
+
+      expect(findMissingClientVariables).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("docker-missing-variables")).not.toBeInTheDocument();
+      expect(screen.getByText("Run")).not.toBeDisabled();
+    });
+
+    it("clears the error once the variable is set after a Run attempt", async () => {
+      (findMissingClientVariables as jest.Mock).mockResolvedValue(["NGINX_AGENT_SERVER_TOKEN"]);
+
+      render(<DockerInstance name="Test Docker" image="test-image" env={[secretEnv[0]]} />);
+      await waitFor(() => expect(findMissingClientVariables).toHaveBeenCalled());
+      await clickRun();
+      expect(await screen.findByTestId("docker-missing-variables")).toBeInTheDocument();
+
+      (findMissingClientVariables as jest.Mock).mockResolvedValue([]);
+      await act(async () => {
+        window.dispatchEvent(
+          new CustomEvent("local-storage-change", { detail: { key: "NGINX_AGENT_SERVER_TOKEN" } })
+        );
+      });
+
+      await waitFor(() => expect(screen.queryByTestId("docker-missing-variables")).not.toBeInTheDocument());
+      expect(screen.getByText("Run")).not.toBeDisabled();
+    });
+
+    it("creates the container when Run is clicked and all variables exist", async () => {
+      mockAddInstance.mockResolvedValue(undefined);
+
+      render(<DockerInstance name="Test Docker" image="test-image" env={[secretEnv[0]]} />);
+      await waitFor(() => expect(findMissingClientVariables).toHaveBeenCalled());
+      await clickRun();
+
+      await waitFor(() => expect(mockAddInstance).toHaveBeenCalled());
+      expect(screen.queryByTestId("docker-missing-variables")).not.toBeInTheDocument();
+    });
+
+    it("warns only after Run is clicked when the check cannot reach the server, and still creates", async () => {
+      const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+      (findMissingClientVariables as jest.Mock).mockRejectedValue(new Error("offline"));
+      mockAddInstance.mockResolvedValue(undefined);
+
+      render(<DockerInstance name="Test Docker" image="test-image" env={[secretEnv[0]]} />);
+      await waitFor(() => expect(findMissingClientVariables).toHaveBeenCalled());
+      await flushStatusUpdate();
+      expect(screen.queryByText(/Unable to verify required variables/)).not.toBeInTheDocument();
+
+      await clickRun();
+
+      await waitFor(() => expect(mockAddInstance).toHaveBeenCalled());
+      consoleErrorSpy.mockRestore();
+    });
   });
 });

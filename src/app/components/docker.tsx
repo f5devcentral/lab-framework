@@ -33,6 +33,8 @@ function normalizeDockerEnvProp(envProp?: InstanceDockerEnv[] | string): Instanc
         ...(typeof entry.value === "string" ? { value: entry.value } : {}),
         ...(typeof entry.isVariable === "boolean" ? { isVariable: entry.isVariable } : {}),
         ...(typeof entry.isSecret === "boolean" ? { isSecret: entry.isSecret } : {}),
+        ...(typeof entry.resolveTemplates === "boolean" ? { resolveTemplates: entry.resolveTemplates } : {}),
+        ...(typeof entry.required === "boolean" ? { required: entry.required } : {}),
       }))
       .filter((entry) => entry.name.length > 0);
   } catch {

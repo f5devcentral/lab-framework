@@ -1,5 +1,6 @@
 import { getCandidateKeys } from "@/lib/variable-keys";
 import { LOCAL_VARIABLES_STORAGE_KEY } from "@/lib/variables";
+import { hasVariableValue } from "@/lib/required-variables";
 
 const inflightVariableRequests = new Map<string, Promise<unknown | null>>();
 
@@ -108,4 +109,40 @@ export async function resolveClientVariable<T = unknown>(name: string): Promise<
 
   inflightVariableRequests.set(name, request);
   return (await request) as T | null;
+}
+
+/**
+ * Returns the names from `names` that have no value in browser storage or on the server.
+ * The server is only asked whether a variable exists, so secret values are never sent to the browser.
+ *
+ * @param {string[]} names - The variable names to check.
+ * @returns {Promise<string[]>} The names with no value.
+ * @throws {Error} When the server check fails.
+ */
+export async function findMissingClientVariables(names: string[]): Promise<string[]> {
+  const unresolvedLocally = names.filter((name) => !hasVariableValue(getLocalVariableValue(name)));
+  if (unresolvedLocally.length === 0) {
+    return [];
+  }
+
+  const response = await fetch("/api/variables/missing", {
+    body: JSON.stringify({ names: unresolvedLocally }),
+    cache: "no-store",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    method: "POST",
+  });
+
+  if (!response.ok) {
+    throw new Error(`Unable to check variables (HTTP ${response.status})`);
+  }
+
+  const data = (await response.json()) as { missing?: unknown };
+  if (!Array.isArray(data.missing)) {
+    throw new Error("Unable to check variables");
+  }
+
+  const missingOnServer = new Set(data.missing.filter((name): name is string => typeof name === "string"));
+  return unresolvedLocally.filter((name) => missingOnServer.has(name));
 }
