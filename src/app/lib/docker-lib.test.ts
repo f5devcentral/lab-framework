@@ -297,6 +297,36 @@ describe("Docker Library", () => {
       expect(mockContainer.start).toHaveBeenCalled();
     });
 
+    it("should leave blocked variables empty in attrs placeholders", async () => {
+      process.env.CONTAINER_MOUNT_BASE_DIR = "/tmp/lab";
+      process.env.BLOCKED_VARIABLES = "CONTAINER_MOUNT_BASE_DIR";
+
+      try {
+        await createContainer({
+          attrs: [
+            {
+              name: "volume",
+              value: "${process.env[\"CONTAINER_MOUNT_BASE_DIR\"]}/ssl:/etc/nginx/ssl",
+            },
+          ],
+          env: [],
+          image: "test-image",
+          name: "test-name",
+          ports: [{ containerPort: 80 }],
+        });
+      } finally {
+        delete process.env.BLOCKED_VARIABLES;
+      }
+
+      expect(mockDockerode.createContainer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          HostConfig: expect.objectContaining({
+            Binds: ["/ssl:/etc/nginx/ssl"],
+          }),
+        })
+      );
+    });
+
     it("should map supported attrs into docker create config", async () => {
       await createContainer({
         attrs: [

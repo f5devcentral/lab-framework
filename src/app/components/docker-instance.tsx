@@ -334,7 +334,7 @@ export function DockerInstance({
 
       const componentIdForCheck = dockerInstance?.componentId ?? undefined;
 
-      await checkAPI({
+      const result = await checkAPI({
         component: {
           ...(componentIdForCheck ? { componentId: componentIdForCheck } : {}),
           image,
@@ -343,7 +343,11 @@ export function DockerInstance({
           type: InstanceType.Docker,
         },
       });
-      setMessage("works");
+      if (result.ok) {
+        setMessage(`Test passed: ${result.url} returned HTTP 200`);
+      } else {
+        setError(result.error);
+      }
     } catch (e) {
       const errorMessage = e instanceof Error ? e.message : "API test failed";
       setError(errorMessage);

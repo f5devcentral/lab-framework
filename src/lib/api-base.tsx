@@ -46,7 +46,8 @@ export function APIBase({
   const [state, setState] = useState<{
     status: boolean | null;
     error: string | null;
-  }>({ status: null, error: null });
+    message: string | null;
+  }>({ status: null, error: null, message: null });
 
   const [instances, setInstances] = useInstances();
 
@@ -121,7 +122,7 @@ export function APIBase({
       const resolvedUrl = url === null ? null : await resolveClientTemplate(url);
       const resolvedPath = await resolveClientTemplate(path);
 
-      await checkAPI({
+      const result = await checkAPI({
         component: componentForCheck,
         headerName,
         headerValue,
@@ -131,11 +132,22 @@ export function APIBase({
         url: resolvedUrl,
         tlsComponent: resolvedTlsComponent,
       });
-      setState({ status: true, error: null });
+      if (result.ok) {
+        setState({
+          status: true,
+          error: null,
+          message: `Check passed: ${result.url} returned HTTP ${resolvedTargetStatusCode}`,
+        });
+      } else {
+        setState({ status: false, error: result.error, message: null });
+      }
     } catch (error) {
-      ensureError(error);
-      const errorMessage = "The API check failed";
-      setState({ status: false, error: errorMessage });
+      // Errors raised in the browser (such as a missing variable) explain themselves.
+      // Errors thrown by other server actions carry a digest; their text is a generic
+      // production placeholder, so a short message reads better.
+      const err = ensureError(error);
+      const errorMessage = "digest" in err ? "The API check failed" : err.message;
+      setState({ status: false, error: errorMessage, message: null });
     }
   };
 
@@ -155,7 +167,7 @@ export function APIBase({
       >
         {state.status && (
           <span className="inline-block align-middle font-bold text-green-600 wrap-break-word">
-            Status: 200
+            {state.message}
           </span>
         )}
         {state.error && (
