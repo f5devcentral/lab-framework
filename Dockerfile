@@ -1,5 +1,5 @@
 
-FROM node:24-bookworm-slim AS base
+FROM node:26-bookworm-slim AS base
 
 # Install dependencies only when needed
 FROM base AS deps

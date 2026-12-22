@@ -1,6 +1,4 @@
-FROM mcr.microsoft.com/devcontainers/javascript-node:24-bookworm
-
-FROM mcr.microsoft.com/devcontainers/javascript-node:24-bookworm
+FROM mcr.microsoft.com/devcontainers/javascript-node:26-bookworm
 
 ARG OC_VERSION=4.22.11
 ARG TARGETARCH
