@@ -35,7 +35,7 @@ export function APICheck({
 }: {
   componentName?: string | null;
   path?: string;
-  targetStatusCode?: number;
+  targetStatusCode?: number | string;
   url?: string | null;
   tlsComponent?: boolean | string;
   [key: string]: unknown;

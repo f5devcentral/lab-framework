@@ -41,7 +41,7 @@ export function APIResponseCheck({
   headerValue?: string;
   path?: string;
   searchString?: string | null;
-  targetStatusCode?: number;
+  targetStatusCode?: number | string;
   url?: string | null;
   tlsComponent?: boolean | string;
   [key: string]: unknown;

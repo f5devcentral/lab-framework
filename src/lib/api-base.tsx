@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ensureError, isTruthyBooleanLike } from "./utils";
 import { useInstances } from "./client-variables";
 import { Instance, InstanceState, InstanceType } from "./types";
-import { resolveClientVariable } from "@/app/lib/client-variable-resolver";
+import { resolveClientTemplate, resolveClientVariable } from "@/app/lib/client-variable-resolver";
 
 /**
  * APIBase component
@@ -18,7 +18,7 @@ import { resolveClientVariable } from "@/app/lib/client-variable-resolver";
  * @param {string} [props.headerValue=null] - The value of the header to check.
  * @param {string} [props.searchString=null] - The search string to use in the API check.
  * @param {string} [props.path="/"] - The path to append to the URL for the API check.
- * @param {number} [props.targetStatusCode=200] - The expected HTTP status code from the API check.
+ * @param {number | string} [props.targetStatusCode=200] - The expected HTTP status code from the API check. A numeric string such as "404" is accepted.
  * @param {string} [props.url=null] - The URL to check.
  * @param {boolean} [props.tlsComponent=false] - If a component name is specified, use TLS (https) to connect to the component. Default is no TLS (http).
  *
@@ -39,7 +39,7 @@ export function APIBase({
   headerValue?: string | null;
   searchString?: string | null;
   path?: string;
-  targetStatusCode?: number;
+  targetStatusCode?: number | string;
   url?: string | null;
   tlsComponent?: boolean | string;
 }) {
@@ -113,14 +113,22 @@ export function APIBase({
         upsertInstance(componentForCheck);
       }
 
+      const resolvedTargetStatusCode = Number(targetStatusCode);
+      if (!Number.isInteger(resolvedTargetStatusCode)) {
+        throw new Error(`Invalid targetStatusCode: ${targetStatusCode}`);
+      }
+
+      const resolvedUrl = url === null ? null : await resolveClientTemplate(url);
+      const resolvedPath = await resolveClientTemplate(path);
+
       await checkAPI({
         component: componentForCheck,
         headerName,
         headerValue,
         searchString,
-        path,
-        targetStatusCode,
-        url,
+        path: resolvedPath,
+        targetStatusCode: resolvedTargetStatusCode,
+        url: resolvedUrl,
         tlsComponent: resolvedTlsComponent,
       });
       setState({ status: true, error: null });

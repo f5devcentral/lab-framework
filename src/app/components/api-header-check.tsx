@@ -42,7 +42,7 @@ export function APIHeaderCheck({
   headerName?: string | null;
   headerValue?: string | null;
   path?: string;
-  targetStatusCode?: number;
+  targetStatusCode?: number | string;
   url?: string | null;
   tlsComponent?: boolean | string;
   [key: string]: unknown;

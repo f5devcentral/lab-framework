@@ -141,13 +141,31 @@ function normalizeDockerMdxProps(source: string): string {
   return normalizedSource;
 }
 
-function normalizeApiCheckTlsProps(source: string): string {
+function escapeMdxAttributeValue(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+}
+
+export function normalizeApiCheckTlsProps(source: string): string {
   const apiCheckTagPattern = /<(APICheck|APIHeaderCheck|APIResponseCheck)([\s\S]*?)\/>/g;
 
   return source.replace(apiCheckTagPattern, (fullMatch, componentName: string, rawProps: string) => {
     const normalizedProps = rawProps
       .replace(/\stlsComponent\s*=\s*\{\s*true\s*\}/gi, " tlsComponent=\"true\"")
-      .replace(/\stlsComponent\s*=\s*\"true\"/gi, " tlsComponent=\"true\"");
+      .replace(/\stlsComponent\s*=\s*\"true\"/gi, " tlsComponent=\"true\"")
+      // next-mdx-remote removes JavaScript expression props (blockJS), so url={`...`} would arrive as undefined.
+      // Turn string-like expressions into plain string props. Template placeholders such as
+      // ${process.env["PETNAME"]} are kept as text and resolved when the check runs.
+      .replace(
+        /(\s(?:url|path))\s*=\s*\{\s*(?:`([^`]*)`|"([^"]*)"|'([^']*)')\s*\}/g,
+        (_match, prop: string, templateValue?: string, dqValue?: string, sqValue?: string) =>
+          `${prop}="${escapeMdxAttributeValue(templateValue ?? dqValue ?? sqValue ?? "")}"`
+      )
+      // Number props such as targetStatusCode={404} are removed for the same reason.
+      // Pass them as strings; APIBase converts them back to numbers.
+      .replace(
+        /(\s[a-zA-Z_][\w-]*)\s*=\s*\{\s*(-?\d+(?:\.\d+)?)\s*\}/g,
+        (_match, prop: string, numberValue: string) => `${prop}="${numberValue}"`
+      );
 
     return `<${componentName}${normalizedProps}/>`;
   });
