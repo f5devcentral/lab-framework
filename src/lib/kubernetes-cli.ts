@@ -1,7 +1,21 @@
 /**
- * Command line interfaces the lab shell is allowed to run.
+ * Kubernetes CLIs the lab shell is allowed to run. These receive the pinned --context/--namespace flags.
  */
 export const KUBERNETES_CLI_ALLOWED_COMMANDS = ["oc", "kubectl"] as const;
+
+/**
+ * Text-filter commands the lab shell allows, only after a `|` so they process Kubernetes CLI output.
+ * They never receive the cluster target flags.
+ */
+export const KUBERNETES_SHELL_FILTER_COMMANDS = ["grep", "jq"] as const;
+
+/**
+ * Every command the lab shell accepts.
+ */
+export const KUBERNETES_SHELL_ALLOWED_COMMANDS = [
+  ...KUBERNETES_CLI_ALLOWED_COMMANDS,
+  ...KUBERNETES_SHELL_FILTER_COMMANDS,
+] as const;
 
 /**
  * Maximum time a single CLI invocation may run before it is terminated.
@@ -16,9 +30,37 @@ export const KUBERNETES_CLI_MAX_OUTPUT_BYTES = 1_000_000;
 /**
  * Characters that are rejected because they imply shell composition rather than a single CLI call.
  */
-const DISALLOWED_SHELL_CHARACTERS = [";", "|", "&", "`", "$", ">", "<", "\n", "\r"];
+const DISALLOWED_SHELL_CHARACTERS = [";", "`", "$", ">", "<", "\n", "\r"];
 
-export type KubernetesCliName = (typeof KUBERNETES_CLI_ALLOWED_COMMANDS)[number];
+export type KubernetesCliName = (typeof KUBERNETES_SHELL_ALLOWED_COMMANDS)[number];
+
+type KubernetesShellFilterName = (typeof KUBERNETES_SHELL_FILTER_COMMANDS)[number];
+
+/**
+ * Whether a command is a text filter (grep, jq) rather than a Kubernetes CLI.
+ *
+ * @param {string} command - The command name.
+ * @returns {boolean} True for filter commands.
+ */
+export function isKubernetesShellFilterCommand(command: string): command is KubernetesShellFilterName {
+  return (KUBERNETES_SHELL_FILTER_COMMANDS as readonly string[]).includes(command);
+}
+
+function formatCommandList(commands: readonly string[]): string {
+  return commands.length <= 2
+    ? commands.join(" and ")
+    : `${commands.slice(0, -1).join(", ")}, and ${commands[commands.length - 1]}`;
+}
+
+/**
+ * Error shown when a command outside the allow-list is entered.
+ */
+export const DISALLOWED_COMMAND_MESSAGE = `Only ${formatCommandList(KUBERNETES_SHELL_ALLOWED_COMMANDS)} commands are allowed.`;
+
+/**
+ * Error shown when a filter command is used anywhere other than after a pipe.
+ */
+export const FILTER_COMMAND_POSITION_MESSAGE = `${formatCommandList(KUBERNETES_SHELL_FILTER_COMMANDS)} can only be used after "|" to filter ${formatCommandList(KUBERNETES_CLI_ALLOWED_COMMANDS)} output.`;
 
 export type KubernetesCliTarget = {
   context?: string;
@@ -50,7 +92,9 @@ function tokenizeCommand(input: string): string[] {
   let hasCurrent = false;
   let quoteCharacter: '"' | "'" | null = null;
 
-  for (const character of input) {
+  for (let index = 0; index < input.length; index += 1) {
+    const character = input[index];
+
     if (quoteCharacter !== null) {
       if (character === quoteCharacter) {
         quoteCharacter = null;
@@ -64,6 +108,24 @@ function tokenizeCommand(input: string): string[] {
       quoteCharacter = character;
       hasCurrent = true;
       continue;
+    }
+
+    if (character === "&" || character === "|") {
+      if (character === "&" && input[index + 1] === "&") {
+        throw new Error(
+          'Shell operators are not supported. Remove "&&" and run a single command.'
+        );
+      }
+
+      if (character === "|" && input[index + 1] === "|") {
+        throw new Error(
+          'Shell operators are not supported. Remove "||" and run a single command.'
+        );
+      }
+
+      throw new Error(
+        `Shell operators are not supported. Remove "${character}" and run a single command.`
+      );
     }
 
     if (DISALLOWED_SHELL_CHARACTERS.includes(character)) {
@@ -96,6 +158,104 @@ function tokenizeCommand(input: string): string[] {
   return tokens;
 }
 
+function splitKubernetesCliCommandChainSegments(
+  input: string
+): { segments: string[]; operators: Array<"&&" | "|"> } {
+  const segments: string[] = [];
+  const operators: Array<"&&" | "|"> = [];
+  let current = "";
+  let quoteCharacter: '"' | "'" | null = null;
+
+  for (let index = 0; index < input.length; index += 1) {
+    const character = input[index];
+    const nextCharacter = input[index + 1];
+
+    if (quoteCharacter !== null) {
+      if (character === quoteCharacter) {
+        quoteCharacter = null;
+        current += character;
+        continue;
+      }
+
+      current += character;
+      continue;
+    }
+
+    if (character === '"' || character === "'") {
+      quoteCharacter = character;
+      current += character;
+      continue;
+    }
+
+    if (character === "&") {
+      if (nextCharacter !== "&") {
+        throw new Error(
+          'Shell operators are not supported. Remove "&" and run a single command.'
+        );
+      }
+
+      const trimmed = current.trim();
+      if (trimmed.length === 0) {
+        throw new Error(
+          'Shell operators are not supported. Remove "&&" and run a single command.'
+        );
+      }
+
+      segments.push(trimmed);
+      current = "";
+      operators.push("&&");
+      index += 1;
+      continue;
+    }
+
+    if (character === "|") {
+      if (nextCharacter === "|") {
+        throw new Error(
+          'Shell operators are not supported. Remove "||" and run a single command.'
+        );
+      }
+
+      const trimmed = current.trim();
+      if (trimmed.length === 0) {
+        throw new Error(
+          'Shell operators are not supported. Remove "|" and run a single command.'
+        );
+      }
+
+      segments.push(trimmed);
+      current = "";
+      operators.push("|");
+      continue;
+    }
+
+    if (DISALLOWED_SHELL_CHARACTERS.includes(character)) {
+      throw new Error(
+        `Shell operators are not supported. Remove "${character}" and run a single command.`
+      );
+    }
+
+    current += character;
+  }
+
+  if (quoteCharacter !== null) {
+    throw new Error("Unterminated quote in command.");
+  }
+
+  const finalSegment = current.trim();
+  if (finalSegment.length === 0) {
+    if (segments.length === 0) {
+      throw new Error("Enter a command to run.");
+    }
+
+    throw new Error(
+      'Shell operators are not supported. Remove the trailing operator and run a single command.'
+    );
+  }
+
+  segments.push(finalSegment);
+  return { segments, operators };
+}
+
 /**
  * Validates that a command string invokes an allowed Kubernetes CLI and parses its arguments.
  *
@@ -111,17 +271,86 @@ export function parseKubernetesCliCommand(input: string): ParsedKubernetesCliCom
   }
 
   const [command, ...args] = tokens;
-  const allowedCommand = KUBERNETES_CLI_ALLOWED_COMMANDS.find(
+  const allowedCommand = KUBERNETES_SHELL_ALLOWED_COMMANDS.find(
     (candidate) => candidate === command
   );
 
   if (allowedCommand === undefined) {
-    throw new Error(
-      `Only ${KUBERNETES_CLI_ALLOWED_COMMANDS.join(" and ")} commands are allowed.`
-    );
+    throw new Error(DISALLOWED_COMMAND_MESSAGE);
   }
 
   return { command: allowedCommand, args };
+}
+
+/**
+ * Parses and validates every segment of a chain, enforcing that filters only follow a pipe.
+ */
+function parseValidatedChain(input: string): {
+  parsed: ParsedKubernetesCliCommand[];
+  operators: Array<"&&" | "|">;
+} {
+  const { segments, operators } = splitKubernetesCliCommandChainSegments(input.trim());
+  const parsed = segments.map((segment) => parseKubernetesCliCommand(segment));
+
+  parsed.forEach((entry, index) => {
+    if (isKubernetesShellFilterCommand(entry.command) && operators[index - 1] !== "|") {
+      throw new Error(FILTER_COMMAND_POSITION_MESSAGE);
+    }
+  });
+
+  return { parsed, operators };
+}
+
+/**
+ * Parses a command chain that combines allowed commands with && or |.
+ * grep and jq are only accepted directly after a `|`.
+ *
+ * @param {string} input - The raw command string entered by the lab user.
+ * @returns {ParsedKubernetesCliCommand[]} Each command segment in order.
+ */
+export function parseKubernetesCliCommandChain(input: string): ParsedKubernetesCliCommand[] {
+  return parseValidatedChain(input).parsed;
+}
+
+/**
+ * Quotes a single argument so bash treats it as one literal word.
+ *
+ * @param {string} value - The argument.
+ * @returns {string} The shell-safe argument.
+ */
+export function quoteShellArgument(value: string): string {
+  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(value)) {
+    return value;
+  }
+
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * Rebuilds a validated shell chain with target flags injected into each command segment.
+ *
+ * @param {string} input - The raw command string entered by the lab user.
+ * @param {KubernetesCliTarget} target - The pinned cluster context and namespace.
+ * @returns {string} The shell-safe chain string.
+ */
+export function buildKubernetesCliCommandChain(
+  input: string,
+  target: KubernetesCliTarget = {}
+): string {
+  const { parsed, operators } = parseValidatedChain(input);
+  const targetArgs = buildKubernetesCliTargetArgs(target);
+
+  // Arguments were unquoted by the tokenizer, so re-quote each one before handing the chain to bash.
+  // Without this, quoted text such as "a|b" or a jq filter would be re-interpreted by the shell.
+  const renderedSegments = parsed.map((entry) => {
+    const commandTargetArgs = isKubernetesShellFilterCommand(entry.command) ? [] : targetArgs;
+    return [entry.command, ...commandTargetArgs, ...entry.args].map(quoteShellArgument).join(" ");
+  });
+
+  return renderedSegments.reduce((result, segment, index) => {
+    const next = result + (index > 0 ? ` ${operators[index - 1]} ` : "") + segment;
+    return next;
+  }, "");
 }
 
 // Rejects values that could be read as additional flags rather than a target name.

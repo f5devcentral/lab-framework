@@ -117,7 +117,9 @@ function normalizeDockerMdxProps(source: string): string {
       value: /value\s*:\s*(?:"([^"]*)"|`([^`]*)`)/,
       isVariable: /isVariable\s*:\s*(true|false)/,
       isSecret: /isSecret\s*:\s*(true|false)/,
-    }, new Set(["isVariable", "isSecret"]));
+      resolveTemplates: /resolveTemplates\s*:\s*(true|false)/,
+      required: /required\s*:\s*(true|false)/,
+    }, new Set(["isVariable", "isSecret", "resolveTemplates", "required"]));
     if (!parsed) {
       return fullMatch;
     }

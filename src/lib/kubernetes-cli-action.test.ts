@@ -60,12 +60,49 @@ describe("runKubernetesCliCommand", () => {
     expect(result.command).toBe("kubectl --context=lab --namespace=demo exec pod -- ls");
   });
 
+  it("runs chained kubectl commands through the shell safely", async () => {
+    mockExecFile.mockResolvedValue({ stdout: "ok", stderr: "" });
+
+    const result = await runKubernetesCliCommand("kubectl get pods && oc whoami");
+
+    expect(mockExecFile).toHaveBeenCalledWith(
+      "bash",
+      ["-lc", "kubectl get pods && oc whoami"],
+      expect.objectContaining({ timeout: expect.any(Number) })
+    );
+    expect(result).toMatchObject({ output: "ok", exitCode: 0, isError: false });
+  });
+
+  it("pipes kubectl output into jq and grep through bash without target flags on the filters", async () => {
+    mockExecFile.mockResolvedValue({ stdout: "web-1", stderr: "" });
+
+    const result = await runKubernetesCliCommand(
+      `kubectl get pods -o json | jq -r '.items[].metadata.name' | grep web`,
+      { namespace: "demo" }
+    );
+
+    expect(mockExecFile).toHaveBeenCalledWith(
+      "bash",
+      ["-lc", `kubectl --namespace=demo get pods -o json | jq -r '.items[].metadata.name' | grep web`],
+      expect.any(Object)
+    );
+    expect(result.isError).toBe(false);
+  });
+
+  it("rejects grep on its own without executing it", async () => {
+    const result = await runKubernetesCliCommand("grep -r secret /app");
+
+    expect(mockExecFile).not.toHaveBeenCalled();
+    expect(result.isError).toBe(true);
+    expect(result.output).toMatch(/can only be used after "\|"/);
+  });
+
   it("rejects a disallowed command without executing it", async () => {
     const result = await runKubernetesCliCommand("rm -rf /");
 
     expect(mockExecFile).not.toHaveBeenCalled();
     expect(result).toMatchObject({ exitCode: 1, isError: true });
-    expect(result.output).toBe("Only oc and kubectl commands are allowed.");
+    expect(result.output).toBe("Only oc, kubectl, grep, and jq commands are allowed.");
   });
 
   it("rejects an invalid target without executing the command", async () => {

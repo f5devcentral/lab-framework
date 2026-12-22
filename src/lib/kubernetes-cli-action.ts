@@ -10,10 +10,11 @@ import {
   KubernetesCliResult,
   KubernetesCliTarget,
   buildClusterUnavailableMessage,
+  buildKubernetesCliCommandChain,
   buildKubernetesCliTargetArgs,
   buildMissingKubeconfigMessage,
   isClusterUnavailableOutput,
-  parseKubernetesCliCommand,
+  parseKubernetesCliCommandChain,
 } from "./kubernetes-cli";
 
 const execFileAsync = promisify(execFile);
@@ -58,7 +59,8 @@ function combineOutput(stdout?: string, stderr?: string): string {
 /**
  * Runs an allowed Kubernetes CLI command and returns its combined output.
  *
- * Commands are executed without a shell, so only `oc` and `kubectl` can be invoked.
+ * A single command is executed without a shell. Chains (`&&`, `|`) are validated against the
+ * allow-list, re-quoted, and run through bash; `grep` and `jq` are only accepted after a `|`.
  *
  * @param {string} input - The raw command string entered by the lab user.
  * @param {KubernetesCliTarget} target - The context and namespace to pin the command to.
@@ -70,12 +72,21 @@ export async function runKubernetesCliCommand(
 ): Promise<KubernetesCliResult> {
   let command: string;
   let args: string[];
+  let displayCommand: string;
 
   try {
-    const parsed = parseKubernetesCliCommand(input);
-    // Target flags lead the arguments so a trailing `--` passthrough stays intact.
-    args = [...buildKubernetesCliTargetArgs(target), ...parsed.args];
-    command = parsed.command;
+    const parsedChain = parseKubernetesCliCommandChain(input);
+    if (parsedChain.length === 1) {
+      const parsed = parsedChain[0];
+      // Target flags lead the arguments so a trailing `--` passthrough stays intact.
+      args = [...buildKubernetesCliTargetArgs(target), ...parsed.args];
+      command = parsed.command;
+      displayCommand = [command, ...args].join(" ");
+    } else {
+      command = "bash";
+      args = ["-lc", buildKubernetesCliCommandChain(input, target)];
+      displayCommand = args[1];
+    }
   } catch (error) {
     return {
       command: input.trim(),
@@ -84,8 +95,6 @@ export async function runKubernetesCliCommand(
       isError: true,
     };
   }
-
-  const displayCommand = [command, ...args].join(" ");
 
   const missingKubeconfig = await findMissingKubeconfig();
   if (missingKubeconfig !== null) {

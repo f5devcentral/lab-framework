@@ -31,6 +31,10 @@ Ensure you have the following prerequisites installed:
 
 Once the prerequisites are installed, perform the following:
 
+If your network requires an additional trusted root CA, place its PEM-encoded
+`.crt` file in `.devcontainer/certs/` before rebuilding. Local certificates are
+ignored by Git and are included in the devcontainer image.
+
 1. In the vscode command palette, select `Dev Containers: Rebuild Container`
 
 1. Open a new bash terminal in vscode.

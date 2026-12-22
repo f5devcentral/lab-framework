@@ -21,9 +21,11 @@ describe("KubernetesShell component", () => {
   it("renders the allowed commands and empty state", () => {
     render(<KubernetesShell />);
 
-    expect(screen.getByText("Allowed commands: oc, kubectl")).toBeInTheDocument();
+    expect(screen.getByText("Allowed commands: oc, kubectl, grep, jq")).toBeInTheDocument();
     expect(
-      screen.getByText("Run oc, kubectl commands against the lab cluster.")
+      screen.getByText(
+        "Run oc, kubectl commands against the lab cluster. Pipe output to grep or jq to filter it."
+      )
     ).toBeInTheDocument();
   });
 
@@ -92,7 +94,7 @@ describe("KubernetesShell component", () => {
     render(<KubernetesShell context="lab" namespace="demo" />);
 
     expect(
-      screen.getByText("context: lab, namespace: demo | Allowed commands: oc, kubectl")
+      screen.getByText("context: lab, namespace: demo | Allowed commands: oc, kubectl, grep, jq")
     ).toBeInTheDocument();
   });
 
@@ -129,7 +131,7 @@ describe("KubernetesShell component", () => {
   it("shows the rejection message for a disallowed command", async () => {
     (runKubernetesCliCommand as jest.Mock).mockResolvedValue({
       command: "rm -rf /",
-      output: "Only oc and kubectl commands are allowed.",
+      output: "Only oc, kubectl, grep, and jq commands are allowed.",
       exitCode: 1,
       isError: true,
     });
@@ -138,7 +140,7 @@ describe("KubernetesShell component", () => {
     runCommand("rm -rf /");
 
     expect(
-      await screen.findByText("Only oc and kubectl commands are allowed.")
+      await screen.findByText("Only oc, kubectl, grep, and jq commands are allowed.")
     ).toBeInTheDocument();
   });
 

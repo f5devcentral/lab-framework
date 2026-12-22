@@ -2,7 +2,12 @@
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { runKubernetesCliCommand } from "@/lib/kubernetes-cli-action";
-import { KUBERNETES_CLI_ALLOWED_COMMANDS, KubernetesCliResult } from "@/lib/kubernetes-cli";
+import {
+  KUBERNETES_CLI_ALLOWED_COMMANDS,
+  KUBERNETES_SHELL_ALLOWED_COMMANDS,
+  KUBERNETES_SHELL_FILTER_COMMANDS,
+  KubernetesCliResult,
+} from "@/lib/kubernetes-cli";
 
 type KubernetesShellProps = {
   title?: string;
@@ -11,7 +16,9 @@ type KubernetesShellProps = {
   namespace?: string;
 };
 
-const ALLOWED_COMMAND_LABEL = KUBERNETES_CLI_ALLOWED_COMMANDS.join(", ");
+const ALLOWED_COMMAND_LABEL = KUBERNETES_SHELL_ALLOWED_COMMANDS.join(", ");
+const CLUSTER_COMMAND_LABEL = KUBERNETES_CLI_ALLOWED_COMMANDS.join(", ");
+const FILTER_COMMAND_LABEL = KUBERNETES_SHELL_FILTER_COMMANDS.join(" or ");
 
 export function KubernetesShell({
   title = "Kubernetes Shell",
@@ -52,7 +59,7 @@ export function KubernetesShell({
 
     setCommandHistory((previous) => [...previous, trimmed]);
     setHistoryIndex(null);
-  setHasExecutedCommand(true);
+    setHasExecutedCommand(true);
     setCommand("");
     setIsRunning(true);
 
@@ -125,7 +132,7 @@ export function KubernetesShell({
       >
         {!hasExecutedCommand && !isRunning ? (
           <pre className="whitespace-pre-wrap">
-            <code>Run {ALLOWED_COMMAND_LABEL} commands against the lab cluster.</code>
+            <code>Run {CLUSTER_COMMAND_LABEL} commands against the lab cluster. Pipe output to {FILTER_COMMAND_LABEL} to filter it.</code>
           </pre>
         ) : (
           entries.map((entry, index) => (

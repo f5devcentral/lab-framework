@@ -310,6 +310,21 @@ The **Docker** component is responsible for managing and displaying information 
 
 Each environment entry supports the optional `resolveTemplates` flag. When set to `true`, template placeholders like `${PETNAME}` are resolved before the container is created. This behavior is intentionally opt-in and defaults to off.
 
+Each environment entry also supports the optional `required` flag. When a required variable has no value and the user clicks **Run**, the container is not started. Instead, the Docker control shows an error listing the missing variables and disables **Run** until they are set (for example with an **InputVariable** on the same page). No error is shown before the user clicks **Run**. The check looks in browser storage, environment variables, the LabInfo API, and the UDF API.
+
+- An `isVariable` entry with no `value` requires a variable with the same name as the entry.
+- An entry whose `value` contains `${VAR}` placeholders requires every referenced variable.
+- Entries with `isVariable: true` and `isSecret: true` are required by default. Setting `required: false` skips this check, but the server still requires a value for secrets, so the container will fail to start if it is missing.
+
+For example, these `env` entries require `NGINX_AGENT_SERVER_TOKEN` (a secret) and `PETNAME` (a template placeholder):
+
+```jsx
+[
+  { name: "NGINX_AGENT_SERVER_TOKEN", isVariable: true, isSecret: true },
+  { name: "NGINX_AGENT_LABELS", value: "config-sync-group=${PETNAME}", resolveTemplates: true, required: true }
+]
+```
+
 ### Examples
 
 ```jsx
@@ -341,8 +356,9 @@ Each environment entry supports the optional `resolveTemplates` flag. When set t
     description="This is an example Docker container." 
     image="private-registry.nginx.com/nginx-plus/agent:debian" 
     env={[
+      { name: "exampleKey", isVariable: true, required: true },
       { name: "NGINX_AGENT_SERVER_HOST", value: "agent.connect.nginx.com" },
-      { name: "NGINX_AGENT_SERVER_TOKEN", isVariable: true, isSecret: true },
+      { name: "NGINX_AGENT_SERVER_TOKEN", isVariable: true, isSecret: true, required: false },
       { name: "NGINX_AGENT_LABELS", value: "config-sync-group=${PETNAME}", resolveTemplates: true }
       ]} 
     port={{host: 55055, container: 80}} 
@@ -372,6 +388,8 @@ The method will look for the variable in the following locations:
 | Variable    | Description          | Required |
 |-------------|----------------------|----------|
 | **name**    | The variable name.   | Yes      |
+| **required** | Show an error instead of the fallback when the variable has no value. | No |
+| **missingText** | Custom error text shown when a required variable is missing. | No |
 
 ### Example
 
@@ -474,7 +492,11 @@ The **CreateCertificate** provides a tile with a button that will create PEM-for
 
 The **KubernetesShell** provides a restricted command line for the lab user and displays the output of each command.
 
-Only the `oc` and `kubectl` CLIs can be run. Commands are executed on the server without a shell, so shell operators such as `;`, `|`, `&&`, backticks, and redirection are rejected. Quoted arguments are supported.
+The `oc` and `kubectl` CLIs can be run, and their output can be filtered with `grep` and `jq`. Commands can be chained with `&&` and `|`. `grep` and `jq` are only accepted directly after a `|`. Other shell syntax such as `;`, `||`, backticks, `$`, and redirection is rejected, and quoted arguments are passed through as literal text.
+
+```shell
+kubectl get pods -o json | jq -r '.items[].metadata.name' | grep web
+```
 
 The shell retains commands after they are run. Press the Up and Down arrow keys in the command input to navigate the history; Down restores any unfinished command after the newest history entry. Its initial prompt disappears when the first command is submitted.
 

@@ -151,6 +151,8 @@ export interface InstanceDockerEnv {
   isVariable?: boolean;
   isSecret?: boolean;
   resolveTemplates?: boolean;
+  /** When true, the component shows an error and blocks Run until the variable(s) have values. Defaults to true for secret variables. */
+  required?: boolean;
 }
 
 export interface DockerAttribute {
