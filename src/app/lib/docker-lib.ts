@@ -4,6 +4,7 @@ import Docker from "dockerode";
 import { promisify } from "util";
 import { getInstanceDeploymentName } from "./utils";
 import { getEnvVariable, resolveTemplateStringValue } from "@/lib/variables";
+import { isVariableBlocked } from "@/lib/blocked-variables";
 import {
   DockerAttribute,
   InstanceDockerEnv,
@@ -213,8 +214,9 @@ async function resolveContainerEnvVars(env: InstanceDockerEnv[]): Promise<Instan
 
       const providedValue =
         entry.value === null || entry.value === undefined ? undefined : String(entry.value);
-      const processEnvValue =
-        process.env[entry.name] ?? process.env[entry.name.toUpperCase()];
+      const processEnvValue = isVariableBlocked(entry.name) || isVariableBlocked(entry.name.toUpperCase())
+        ? undefined
+        : process.env[entry.name] ?? process.env[entry.name.toUpperCase()];
       const resolvedRaw =
         processEnvValue !== undefined
           ? processEnvValue
@@ -422,7 +424,7 @@ const mapEnvVars = (env: InstanceDockerEnv[]) =>
 const resolveAttrValueTemplates = (value: string): string =>
   value.replace(/\$\{process\.env\[(?:"([^"]+)"|'([^']+)')\]\}/g, (_match, dqKey?: string, sqKey?: string) => {
     const envKey = dqKey ?? sqKey;
-    if (!envKey) {
+    if (!envKey || isVariableBlocked(envKey)) {
       return "";
     }
     return process.env[envKey] ?? "";

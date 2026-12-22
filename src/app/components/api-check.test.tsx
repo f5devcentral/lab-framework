@@ -58,7 +58,7 @@ describe("APICheck Component", () => {
   });
 
   it("should treat serialized '{true}' tlsComponent value as TLS enabled", async () => {
-    (checkAPI as jest.Mock).mockResolvedValueOnce(true);
+    (checkAPI as jest.Mock).mockResolvedValueOnce({ ok: true, url: "https://api.example.com/" });
 
     render(
       <APICheck
@@ -77,5 +77,20 @@ describe("APICheck Component", () => {
         })
       );
     });
+  });
+});
+
+describe("APICheck URL display", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("shows a templated URL with its variables filled in", async () => {
+    const { LOCAL_VARIABLES_STORAGE_KEY } = jest.requireActual("@/lib/variables");
+    localStorage.setItem(LOCAL_VARIABLES_STORAGE_KEY, JSON.stringify({ PETNAME: "happy-cat" }));
+
+    render(<APICheck url={'https://${process.env["PETNAME"]}-nginxplus4:8443'} />);
+
+    expect(await screen.findByText("https://happy-cat-nginxplus4:8443")).toBeInTheDocument();
   });
 });

@@ -11,17 +11,17 @@ import { InstanceState, InstanceType } from "@/lib/types";
 
 jest.mock("@/app/lib/docker-lib", () => ({
   createContainer: jest.fn(),
-  execShellCommand: jest.fn().mockResolvedValue("ok"),
-  getContainerLogs: jest.fn().mockResolvedValue("log-line"),
+  execShellCommand: jest.fn().mockResolvedValue({ ok: true, url: "ok" }),
+  getContainerLogs: jest.fn().mockResolvedValue({ ok: true, url: "log-line" }),
   getContainerPorts: jest.fn().mockResolvedValue([]),
   getDockerInstanceSnapshot: jest.fn().mockResolvedValue(null),
   removeContainer: jest.fn(),
   isContainerDoesNotExistError: jest.fn(),
-  getContainerStatus: jest.fn().mockResolvedValue("unknown"),
+  getContainerStatus: jest.fn().mockResolvedValue({ ok: true, url: "unknown" }),
 }));
 
 jest.mock("@/lib/check-api", () => ({
-  checkAPI: jest.fn().mockResolvedValue(true),
+  checkAPI: jest.fn().mockResolvedValue({ ok: true, url: "http://host.docker.internal:8080/" }),
 }));
 
 jest.mock("@/app/lib/docker-instance-sync", () => ({
@@ -29,7 +29,7 @@ jest.mock("@/app/lib/docker-instance-sync", () => ({
 }));
 
 jest.mock("@/lib/variables", () => ({
-  getComponentName: jest.fn().mockResolvedValue("testing-test-docker"),
+  getComponentName: jest.fn().mockResolvedValue({ ok: true, url: "testing-test-docker" }),
   getVariable: jest.fn().mockResolvedValue(null),
   setClientVariable: jest.fn(),
 }));
@@ -72,8 +72,8 @@ describe("DockerInstance Component", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     localStorage.clear();
-    (getComponentName as jest.Mock).mockResolvedValue("testing-test-docker");
-    (checkAPI as jest.Mock).mockResolvedValue(true);
+    (getComponentName as jest.Mock).mockResolvedValue({ ok: true, url: "testing-test-docker" });
+    (checkAPI as jest.Mock).mockResolvedValue({ ok: true, url: "http://host.docker.internal:8080/" });
     (syncDockerInstances as jest.Mock).mockResolvedValue([]);
     (findMissingClientVariables as jest.Mock).mockResolvedValue([]);
     mockUpsertDockerInstance.mockImplementation(() => undefined);
@@ -253,6 +253,50 @@ describe("DockerInstance Component", () => {
     await flushStatusUpdate();
 
     expect(screen.getByText("Run")).toBeDisabled();
+  });
+
+  describe("Test button", () => {
+    beforeEach(() => {
+      (useInstancesContext as jest.Mock).mockReturnValue({
+        ...providerProps,
+        instances: [
+          {
+            image: "test-image",
+            name: "Test Docker",
+            status: InstanceState.Running,
+            stoppedByUser: false,
+            type: 0,
+          },
+        ],
+      });
+    });
+
+    it("shows the checked address when the test passes", async () => {
+      render(<DockerInstance name="Test Docker" image="test-image" />);
+      await flushStatusUpdate();
+
+      await act(async () => {
+        fireEvent.click(screen.getByText("Test"));
+      });
+
+      expect(
+        await screen.findByText("Test passed: http://host.docker.internal:8080/ returned HTTP 200")
+      ).toBeInTheDocument();
+    });
+
+    it("shows the checked address when the test fails", async () => {
+      (checkAPI as jest.Mock).mockResolvedValueOnce({ ok: false, error: "Failed API request to http://host.docker.internal:8080/: HTTP error 404: Not Found" });
+      render(<DockerInstance name="Test Docker" image="test-image" />);
+      await flushStatusUpdate();
+
+      await act(async () => {
+        fireEvent.click(screen.getByText("Test"));
+      });
+
+      expect(
+        await screen.findByText("Error: Failed API request to http://host.docker.internal:8080/: HTTP error 404: Not Found")
+      ).toBeInTheDocument();
+    });
   });
 
   it("should render running status immediately when the context already has a running instance", async () => {

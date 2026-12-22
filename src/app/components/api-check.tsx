@@ -1,4 +1,5 @@
 import { APIBase } from "@/lib/api-base";
+import { ResolvedTemplateText } from "@/app/components/resolved-template-text";
 import { isTruthyBooleanLike } from "@/lib/utils";
 
 /**
@@ -49,7 +50,7 @@ export function APICheck({
         {url && (
           <div className="mb-1">
             <span className="font-bold">URL:</span>{" "}
-            <span className="font-normal">{url}</span>
+            <ResolvedTemplateText className="font-normal" template={url} />
           </div>
         )}
         {componentName && (

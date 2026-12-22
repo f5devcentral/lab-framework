@@ -8,13 +8,15 @@ jest.mock("./variables", () => ({
   getVariable: jest.fn(),
 }));
 
+const failureContaining = (message: string) => ({ ok: false, error: expect.stringContaining(message) });
+
 describe("checkAPI", () => {
   beforeEach(() => {
     fetchMock.resetMocks();
   });
 
   it("should return false if both componentName and url are null", async () => {
-    await expect(checkAPI({ url: undefined, component: null })).rejects.toThrow("You must specify a URL or component to check");
+    await expect(checkAPI({ url: undefined, component: null })).resolves.toEqual(failureContaining("You must specify a URL or component to check"));
   });
 
   it("should construct the URL from componentName and call the API", async () => {
@@ -31,39 +33,39 @@ describe("checkAPI", () => {
               { containerPort: 3030, hostPort: 3000, protocol: "tcp" }]
           } as Instance
       });
-    expect(result).toBe(true);
+    expect(result).toEqual({ ok: true, url: "http://host.docker.internal:3000/" });
     expect(fetchMock).toHaveBeenCalledWith("http://host.docker.internal:3000/", { mode: "cors", cache: "no-store" });
   });
 
-  it("should throw an error if the url and component are null", async () => {
-    await expect(checkAPI({ url: null, component: null })).rejects.toThrow("You must specify a URL or component to check");
+  it("should report an error if the url and component are null", async () => {
+    await expect(checkAPI({ url: null, component: null })).resolves.toEqual(failureContaining("You must specify a URL or component to check"));
   });
 
-  it("should throw an error if the API request fails", async () => {
+  it("should report an error if the API request fails", async () => {
     fetchMock.mockRejectOnce(new Error("Network error"));
 
-    await expect(checkAPI({ url: "http://localhost" })).rejects.toThrow("Failed API request: Network error");
+    await expect(checkAPI({ url: "http://localhost" })).resolves.toEqual(failureContaining("Failed API request to http://localhost/: Network error"));
   });
 
-  it("should throw an error if the status code does not match", async () => {
+  it("should report an error if the status code does not match", async () => {
     fetchMock.mockResponseOnce("", { status: 404 });
 
-    await expect(checkAPI({ url: "http://localhost", targetStatusCode: 200 })).rejects.toThrow("HTTP error 404: Not Found");
+    await expect(checkAPI({ url: "http://localhost", targetStatusCode: 200 })).resolves.toEqual(failureContaining("HTTP error 404: Not Found"));
   });
 
-  it("should throw an error if the searchString is not found in the response body", async () => {
+  it("should report an error if the searchString is not found in the response body", async () => {
     fetchMock.mockResponseOnce("response body");
 
-    await expect(checkAPI({ url: "http://localhost", searchString: "not found" })).rejects.toThrow('String "not found" not found in response');
+    await expect(checkAPI({ url: "http://localhost", searchString: "not found" })).resolves.toEqual(failureContaining('String "not found" not found in response'));
   });
 
-  it("should throw an error if the header does not match the expected value", async () => {
+  it("should report an error if the header does not match the expected value", async () => {
     fetchMock.mockResponseOnce("", { headers: { "x-test-header": "wrong value" } });
 
-    await expect(checkAPI({ url: "http://localhost", headerName: "x-test-header", headerValue: "expected value" })).rejects.toThrow('Header "x-test-header" does not match expected value "expected value"');
+    await expect(checkAPI({ url: "http://localhost", headerName: "x-test-header", headerValue: "expected value" })).resolves.toEqual(failureContaining('Header "x-test-header" does not match expected value "expected value"'));
   });
 
-  it("should return true if the API request is successful and all conditions are met", async () => {
+  it("should return the checked URL if the API request is successful and all conditions are met", async () => {
     fetchMock.mockResponseOnce("response body", { headers: { "x-test-header": "expected value" } });
 
     const result = await checkAPI({
@@ -72,7 +74,7 @@ describe("checkAPI", () => {
       headerName: "x-test-header",
       headerValue: "expected value",
     });
-    expect(result).toBe(true);
+    expect(result).toEqual({ ok: true, url: "http://localhost/" });
   });
 
   it("should use TLS if tlsComponent is true", async () => {
@@ -85,7 +87,7 @@ describe("checkAPI", () => {
       } as Instance,
       tlsComponent: true
     });
-    expect(result).toBe(true);
+    expect(result).toEqual({ ok: true, url: "https://host.docker.internal:3443/" });
     expect(fetchMock).toHaveBeenCalledWith("https://host.docker.internal:3443/", { mode: "cors", cache: "no-store" });
   });
 
@@ -101,7 +103,7 @@ describe("checkAPI", () => {
       } as Instance,
       path: "/api/test"
     });
-    expect(result).toBe(true);
+    expect(result).toEqual({ ok: true, url: "http://host.docker.internal:3000/api/test" });
     expect(fetchMock).toHaveBeenCalledWith("http://host.docker.internal:3000/api/test", { mode: "cors", cache: "no-store" });
   });
 
@@ -119,11 +121,11 @@ describe("checkAPI", () => {
       tlsComponent: true,
     });
 
-    expect(result).toBe(true);
+    expect(result).toEqual({ ok: true, url: "https://host.docker.internal:8443/" });
     expect(fetchMock).toHaveBeenCalledWith("https://host.docker.internal:8443/", { mode: "cors", cache: "no-store" });
   });
 
-  it("should fail when tlsComponent is true and no container port 443 mapping exists", async () => {
+  it("should report failure when tlsComponent is true and no container port 443 mapping exists", async () => {
     await expect(
       checkAPI({
         component: {
@@ -132,7 +134,7 @@ describe("checkAPI", () => {
         } as Instance,
         tlsComponent: true,
       })
-    ).rejects.toThrow("TLS requires container port 443 to be host-mapped or a valid component id for container-network access");
+    ).resolves.toEqual(failureContaining("TLS requires container port 443 to be host-mapped or a valid component id for container-network access"));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -150,11 +152,11 @@ describe("checkAPI", () => {
       tlsComponent: true,
     });
 
-    expect(result).toBe(true);
+    expect(result).toEqual({ ok: true, url: "https://testing-test-component:443/" });
     expect(fetchMock).toHaveBeenCalledWith("https://testing-test-component:443/", { mode: "cors", cache: "no-store" });
   });
 
-  it("should throw actionable TLS message when fallback endpoint is unreachable", async () => {
+  it("should report actionable TLS message when fallback endpoint is unreachable", async () => {
     fetchMock.mockRejectOnce(new Error("fetch failed"));
 
     await expect(
@@ -168,9 +170,9 @@ describe("checkAPI", () => {
         } as Instance,
         tlsComponent: true,
       })
-    ).rejects.toThrow(
-      "Failed API request: TLS endpoint is not reachable. Map container port 443 to a host port, or ensure the component id is reachable from the app container network"
-    );
+    ).resolves.toEqual(failureContaining(
+      "Failed API request to https://testing-test-component:443/: TLS endpoint is not reachable. Map container port 443 to a host port, or ensure the component id is reachable from the app container network"
+    ));
   });
 
   it("should prefer container port 80 host mapping when tlsComponent is false", async () => {
@@ -187,11 +189,11 @@ describe("checkAPI", () => {
       tlsComponent: false,
     });
 
-    expect(result).toBe(true);
+    expect(result).toEqual({ ok: true, url: "http://host.docker.internal:8080/" });
     expect(fetchMock).toHaveBeenCalledWith("http://host.docker.internal:8080/", { mode: "cors", cache: "no-store" });
   });
 
-  it("should fail immediately when host-mapped endpoint returns 403", async () => {
+  it("should report failure immediately when host-mapped endpoint returns 403", async () => {
     fetchMock.mockResponseOnce("forbidden", { status: 403 });
 
     await expect(
@@ -206,7 +208,7 @@ describe("checkAPI", () => {
         path: "/nginx_status",
         tlsComponent: false,
       })
-    ).rejects.toThrow("Failed API request: HTTP error 403: ");
+    ).resolves.toEqual(failureContaining("Failed API request to http://host.docker.internal:8080/nginx_status: HTTP error 403: "));
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith("http://host.docker.internal:8080/nginx_status", { mode: "cors", cache: "no-store" });
@@ -227,7 +229,7 @@ describe("checkAPI", () => {
       tlsComponent: false,
     });
 
-    expect(result).toBe(true);
+    expect(result).toEqual({ ok: true, url: "http://host.docker.internal:8080/nginx_status" });
     expect(fetchMock).toHaveBeenCalledWith("http://host.docker.internal:8080/nginx_status", { mode: "cors", cache: "no-store" });
   });
 });

@@ -115,6 +115,32 @@ interface CheckAPIOptions {
 }
 
 /**
+ * The outcome of checkAPI. On success, `url` is the URL that was checked.
+ * On failure, `error` explains why, and names the URL when one was worked out.
+ */
+export type CheckAPIResult =
+  | { ok: true; url: string }
+  | { ok: false; error: string };
+
+/**
+ * Checks the API status, response body, and headers for a given URL or component.
+ *
+ * This is a server action. Failures are returned rather than thrown, because production
+ * builds of Next.js replace the message of an error thrown from a server action with a
+ * generic one, which would hide the reason from the user.
+ *
+ * @param {CheckAPIOptions} params - The same options as runCheck.
+ * @returns {Promise<CheckAPIResult>} Whether the check passed, with the checked URL or the reason it failed.
+ */
+export async function checkAPI(params: CheckAPIOptions): Promise<CheckAPIResult> {
+  try {
+    return { ok: true, url: await runCheck(params) };
+  } catch (error) {
+    return { ok: false, error: ensureError(error).message };
+  }
+}
+
+/**
  * Checks the API status, response body, and headers for a given URL or component name.
  * 
  * This function determines if the input is a URL or a component name,
@@ -131,10 +157,10 @@ interface CheckAPIOptions {
  * @param {string | null} [params.headerValue=null] - The expected value of the header (optional).
  * @param {number} [params.targetStatusCode=200] - The expected HTTP status code (default is 200).
  * @param {boolean} [params.tlsComponent=false] - If a component name is specified, use TLS (https) to connect to the component. Default is no TLS (http).
- * @returns {Promise<boolean>} - Returns true if the API returns the expected status code, contains the specified string, and header.
- * @throws {Error} - Throws an error if the API request fails or returns an unexpected status code, response body, or header.
+ * @returns {Promise<string>} - The URL that was checked, when the API returns the expected status code, contains the specified string, and header.
+ * @throws {Error} - Throws an error if the API request fails or returns an unexpected status code, response body, or header. The message names the URL that was checked.
  */
-export async function checkAPI({
+async function runCheck({
   component = null,
   url = null,
   path = "/",
@@ -143,21 +169,18 @@ export async function checkAPI({
   headerValue = null,
   targetStatusCode = 200,
   tlsComponent = false
-}: CheckAPIOptions): Promise<boolean> {
+}: CheckAPIOptions): Promise<string> {
   if (component == null && url == null) {
     throw new Error("You must specify a URL or component to check");
   }
-  if (component !== null) {
-    const determinedUrl = await getComponentUrl(component, tlsComponent);
-    url = `${determinedUrl}${path}`;
-  } else if (url !== null) {
-    url = `${url}${path}`;
-  }
+  const checkedUrl =
+    component !== null
+      ? `${await getComponentUrl(component, tlsComponent)}${path}`
+      : `${url}${path}`;
 
   try {
-    console.log(`Calling API Check at: ${url}`)
-    // @ts-expect-error TS2769
-    const response = await fetch(url, { mode: "cors", cache: "no-store" }); // url will never be null here. adding a conditional would cause unreachable code here.
+    console.log(`Calling API Check at: ${checkedUrl}`)
+    const response = await fetch(checkedUrl, { mode: "cors", cache: "no-store" });
 
     if (response.status != targetStatusCode) {
       throw new Error(`HTTP error ${response.status}: ${response.statusText}`);
@@ -177,7 +200,7 @@ export async function checkAPI({
       }
     }
 
-    return true;
+    return checkedUrl;
   } catch (error) {
     if (
       tlsComponent &&
@@ -186,11 +209,11 @@ export async function checkAPI({
       component.ports?.some((port) => port.containerPort === 443 && port.hostPort !== undefined) !== true
     ) {
       throw new Error(
-        "Failed API request: TLS endpoint is not reachable. Map container port 443 to a host port, or ensure the component id is reachable from the app container network"
+        `Failed API request to ${checkedUrl}: TLS endpoint is not reachable. Map container port 443 to a host port, or ensure the component id is reachable from the app container network`
       );
     }
 
     const err = ensureError(error)
-    throw new Error(`Failed API request: ${err.message}`);
+    throw new Error(`Failed API request to ${checkedUrl}: ${err.message}`);
   }
 }

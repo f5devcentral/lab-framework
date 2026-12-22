@@ -151,6 +151,18 @@ const TEMPLATE_PLACEHOLDER_PATTERN =
   /\$\{\s*(?:process\.env(?:\[\s*(?:"([^"]+)"|'([^']+)')\s*\]|\.([A-Za-z_][\w]*))|([A-Za-z_][\w]*))\s*\}/g;
 
 /**
+ * Reports whether a string contains template placeholders that resolveClientTemplate would replace.
+ *
+ * @param {string} value - The string to inspect.
+ * @returns {boolean} True when at least one placeholder is present.
+ */
+export function hasTemplatePlaceholders(value: string): boolean {
+  // Use a non-global copy: test() on the shared global pattern would move its lastIndex,
+  // and matchAll() copies lastIndex, so later resolving would skip placeholders.
+  return new RegExp(TEMPLATE_PLACEHOLDER_PATTERN.source).test(value);
+}
+
+/**
  * Replaces template placeholders in a string with variable values.
  * Supports `${process.env["NAME"]}`, `${process.env['NAME']}`, `${process.env.NAME}` and `${NAME}`.
  * Values are looked up with resolveClientVariable, so the same rules apply as for other variables.
