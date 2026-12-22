@@ -146,3 +146,37 @@ export async function findMissingClientVariables(names: string[]): Promise<strin
   const missingOnServer = new Set(data.missing.filter((name): name is string => typeof name === "string"));
   return unresolvedLocally.filter((name) => missingOnServer.has(name));
 }
+
+const TEMPLATE_PLACEHOLDER_PATTERN =
+  /\$\{\s*(?:process\.env(?:\[\s*(?:"([^"]+)"|'([^']+)')\s*\]|\.([A-Za-z_][\w]*))|([A-Za-z_][\w]*))\s*\}/g;
+
+/**
+ * Replaces template placeholders in a string with variable values.
+ * Supports `${process.env["NAME"]}`, `${process.env['NAME']}`, `${process.env.NAME}` and `${NAME}`.
+ * Values are looked up with resolveClientVariable, so the same rules apply as for other variables.
+ *
+ * @param {string} template - The string that may contain placeholders.
+ * @returns {Promise<string>} The string with every placeholder replaced.
+ * @throws {Error} When a placeholder has no value.
+ */
+export async function resolveClientTemplate(template: string): Promise<string> {
+  const names = Array.from(template.matchAll(TEMPLATE_PLACEHOLDER_PATTERN), (match) =>
+    match[1] ?? match[2] ?? match[3] ?? match[4]
+  );
+  if (names.length === 0) {
+    return template;
+  }
+
+  const values = new Map<string, string>();
+  for (const name of new Set(names)) {
+    const value = await resolveClientVariable<unknown>(name);
+    if (!hasVariableValue(value)) {
+      throw new Error(`Missing value for variable: ${name}`);
+    }
+    values.set(name, String(value));
+  }
+
+  return template.replace(TEMPLATE_PLACEHOLDER_PATTERN, (_match, dq?: string, sq?: string, dot?: string, bare?: string) =>
+    values.get((dq ?? sq ?? dot ?? bare) as string) as string
+  );
+}

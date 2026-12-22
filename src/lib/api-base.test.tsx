@@ -129,4 +129,30 @@ describe("APIBase Component", () => {
       );
     });
   });
+  it("converts a string targetStatusCode from MDX into a number", async () => {
+    (checkAPI as jest.Mock).mockResolvedValueOnce(true);
+    const { getByText } = render(<APIBase url="https://example.com" targetStatusCode="404" />);
+
+    await act(async () => {
+      fireEvent.click(getByText("Check"));
+    });
+
+    await waitFor(() => {
+      expect(checkAPI).toHaveBeenCalledWith(expect.objectContaining({ targetStatusCode: 404 }));
+    });
+  });
+
+  it("fails the check without calling the API when targetStatusCode is not a number", async () => {
+    (checkAPI as jest.Mock).mockClear();
+    const { getByText } = render(<APIBase url="https://example.com" targetStatusCode="abc" />);
+
+    await act(async () => {
+      fireEvent.click(getByText("Check"));
+    });
+
+    await waitFor(() => {
+      expect(getByText("Error: The API check failed", { exact: false })).toBeInTheDocument();
+    });
+    expect(checkAPI).not.toHaveBeenCalled();
+  });
 });
