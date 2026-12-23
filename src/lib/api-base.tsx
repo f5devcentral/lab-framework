@@ -166,12 +166,12 @@ export function APIBase({
         }${state.status || state.error ? " mt-4 min-h-14 p-4" : ""}`}
       >
         {state.status && (
-          <span className="inline-block align-middle font-bold text-green-600 wrap-break-word">
+          <span className="inline-block align-middle font-bold text-green-600 wrap-anywhere">
             {state.message}
           </span>
         )}
         {state.error && (
-          <span className="inline-block align-middle font-bold text-red-600 wrap-break-word whitespace-normal">
+          <span className="inline-block align-middle font-bold text-red-600 wrap-anywhere whitespace-normal">
             Error: {state.error}
           </span>
         )}

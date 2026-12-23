@@ -515,8 +515,8 @@ export function DockerInstance({
           </Button>
         </div>
 
-        {error && <div className="mt-3 text-sm text-red-600">Error: {error}</div>}
-        {message && <div className="mt-3 text-sm text-green-600">{message}</div>}
+        {error && <div className="mt-3 text-sm text-red-600 wrap-anywhere">Error: {error}</div>}
+        {message && <div className="mt-3 text-sm text-green-600 wrap-anywhere">{message}</div>}
       </div>
     </div>
   );
