@@ -156,7 +156,7 @@ export function APIBase({
       <button
         type="button"
         onClick={handleCheck}
-        className="size-min rounded-lg bg-blue-600 px-4 py-2 font-bold text-white transition-colors hover:bg-blue-700 cursor-pointer focus:outline-none"
+        className="size-fit whitespace-nowrap rounded-lg bg-blue-600 px-4 py-2 font-bold text-white transition-colors hover:bg-blue-700 cursor-pointer focus:outline-none"
       >
         Check
       </button>
