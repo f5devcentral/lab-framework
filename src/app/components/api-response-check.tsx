@@ -50,7 +50,7 @@ export function APIResponseCheck({
   const resolvedTlsComponent = isTruthyBooleanLike(tlsComponent);
 
   return (
-    <div className="flex flex-col border border-gray-300 p-4 rounded max-w-md">
+    <div className="flex flex-col border border-gray-300 p-4 rounded max-w-md wrap-anywhere">
       <span className="font-bold text-xl">API Response Check</span>
       <div className="mt-2 ml-4">
         {url && (
