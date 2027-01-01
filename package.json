@@ -23,7 +23,7 @@
     "gray-matter": "^4.0.3",
     "next": "^16.4.5",
     "next-mdx-remote": "^6.0.0",
-    "react": "^19.2.8",
+    "react": "^19.3.1",
     "react-dom": "^19.2.8",
     "react-syntax-highlighter": "^16.1.2",
     "remark-emoji": "^5.0.2",
@@ -43,7 +43,7 @@
     "@types/dockerode": "^4.0.1",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.5",
-    "@types/react": "19.2.18",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.2.3",
     "@types/react-syntax-highlighter": "^15.5.13",
     "eslint": "^9.39.5",
@@ -57,7 +57,7 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "@types/react": "19.2.18",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.2.3"
   }
 }
